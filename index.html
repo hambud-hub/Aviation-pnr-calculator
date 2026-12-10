@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#10243a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Offline Aviation Fuel & PNR Calculator</title>
+<style>
+:root{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#172536;background:#eef2f6}
+*{box-sizing:border-box}body{margin:0;padding:18px;max-width:900px;margin:auto}
+header{background:#10243a;color:white;padding:20px;border-radius:16px;margin-bottom:16px}
+h1{font-size:1.35rem;margin:0 0 6px}header p{margin:0;color:#d5e0ea;font-size:.92rem}
+section{background:white;border:1px solid #d8e0e8;border-radius:14px;padding:16px;margin:12px 0}
+h2{font-size:1.05rem;margin:0 0 12px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
+label{display:block;font-size:.84rem;font-weight:650;margin-bottom:5px;color:#34465a}
+input,select,button{font:inherit;width:100%;padding:11px;border:1px solid #bdc9d5;border-radius:9px;background:white;color:#172536}
+input:focus,select:focus{outline:2px solid #4b91cf;border-color:#4b91cf}
+small,.hint{color:#64758a;font-size:.8rem;line-height:1.4}
+button{background:#1c5b8f;color:white;border:0;font-weight:650;cursor:pointer}
+button.secondary{background:#e6edf4;color:#18334c}.actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:12px}.actions button{width:auto;flex:1}
+.result{background:#eaf3fb;border-radius:10px;padding:13px;margin-top:12px}
+.result strong{font-size:1.2rem}.warn{background:#fff3df;border-left:4px solid #d18a19;padding:12px;border-radius:8px}
+.good{color:#176b42}.bad{color:#a12c2c}
+.coord{font-variant-numeric:tabular-nums}
+footer{font-size:.78rem;color:#66778a;padding:8px 2px 28px}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<header><h1>Offline Aviation Fuel & PNR Calculator</h1><p>Self-contained calculator • no internet required after saving this file</p></header>
+
+<section>
+<h2>Airport coordinates</h2>
+<div class="grid">
+ <div><label for="dep">Departure ICAO</label><input id="dep" list="airportCodes" placeholder="e.g. YMML" maxlength="4" autocapitalize="characters"></div>
+ <div><label for="dest">Destination ICAO</label><input id="dest" list="airportCodes" placeholder="e.g. YSSY" maxlength="4" autocapitalize="characters"></div>
+ <div><label for="alt">Diversion airport ICAO</label><input id="alt" list="airportCodes" placeholder="e.g. YPAD" maxlength="4" autocapitalize="characters"></div>
+</div>
+<datalist id="airportCodes"></datalist>
+<p class="hint">The built-in list is a starter set of major airports, not a complete worldwide database. You can import an OurAirports <code>airports.csv</code> file below for worldwide ICAO lookup. Imported data stays in this browser on this device.</p>
+<div class="grid">
+ <div><label for="posLat">Current position latitude (DD° MM.M' N/S)</label><input id="posLat" class="coord" placeholder="e.g. 37 40.0 S"></div>
+ <div><label for="posLon">Current position longitude (DD° MM.M' E/W)</label><input id="posLon" class="coord" placeholder="e.g. 144 50.0 E"></div>
+</div>
+<div class="grid" style="margin-top:12px">
+ <div><label for="destLat">Destination latitude</label><input id="destLat" class="coord" placeholder="Auto-filled from ICAO"></div>
+ <div><label for="destLon">Destination longitude</label><input id="destLon" class="coord" placeholder="Auto-filled from ICAO"></div>
+ <div><label for="altLat">Diversion latitude</label><input id="altLat" class="coord" placeholder="Auto-filled from ICAO"></div>
+ <div><label for="altLon">Diversion longitude</label><input id="altLon" class="coord" placeholder="Auto-filled from ICAO"></div>
+</div>
+<div class="actions">
+ <button class="secondary" id="loadDest">Load destination coordinates</button>
+ <button class="secondary" id="loadAlt">Load diversion coordinates</button>
+</div>
+<div style="margin-top:14px"><label for="csv">Import worldwide OurAirports CSV (optional)</label><input type="file" id="csv" accept=".csv,text/csv"><small>Choose the airports.csv file downloaded from OurAirports. Only airports with an ICAO code and valid coordinates are imported.</small></div>
+</section>
+
+<section>
+<h2>Fuel and performance inputs</h2>
+<div class="grid">
+ <div><label for="fob">Fuel on board (kg)</label><input id="fob" type="number" min="0" step="1" value="8000"></div>
+ <div><label for="reserve">Protected reserve (kg)</label><input id="reserve" type="number" min="0" step="1" value="2400"></div>
+ <div><label for="allow">Additional allowance / margin (kg)</label><input id="allow" type="number" min="0" step="1" value="0"></div>
+ <div><label for="burn">Cruise fuel flow (kg/hour)</label><input id="burn" type="number" min="1" step="1" value="2500"></div>
+ <div><label for="gsDest">Groundspeed to destination (kt)</label><input id="gsDest" type="number" min="1" step="1" value="450"></div>
+ <div><label for="gsAlt">Groundspeed to diversion (kt)</label><input id="gsAlt" type="number" min="1" step="1" value="450"></div>
+ <div><label for="burnAlt">Fuel flow to diversion (kg/hour)</label><input id="burnAlt" type="number" min="1" step="1" value="2500"></div>
+</div>
+<div class="actions"><button id="calc">Calculate</button><button class="secondary" id="reset">Reset inputs</button></div>
+<div id="output" aria-live="polite"></div>
+</section>
+
+<section>
+<h2>Airport database</h2>
+<div id="dbStatus" class="hint">Starter database loaded. Import a current OurAirports CSV for broader coverage.</div>
+<div class="hint">Airport coordinates are reference data only. Verify all coordinates, airport suitability, NOTAMs, weather, operational restrictions and aircraft performance using approved operational sources.</div>
+</section>
+
+<section class="warn">
+<strong>Operational limitation</strong><br>
+This is a basic en-route distance and fuel comparison aid, not an approved flight-planning system or operational PNR release. It does not model route waypoints, winds by segment, climb/descent, approach, holding, terrain, MEL/CDL penalties, performance limits or company-specific fuel policy. It must not be used as the sole basis for a flight, diversion or fuel decision.
+</section>
+<footer>Airport reference source: OurAirports open-data project (public-domain data; supplied without accuracy or fitness warranty). This file performs calculations locally and makes no network requests.</footer>
+
+<script>
+const airports = {
+YPPH:["Perth Airport",-31.9403,115.9669],YSSY:["Sydney",-33.9461,151.1772],YMML:["Melbourne",-37.6733,144.8433],
+YBBN:["Brisbane",-27.3842,153.1175],YBCG:["Gold Coast",-28.1644,153.5047],YPAD:["Adelaide",-34.945,138.5306],
+YSCB:["Canberra",-35.3069,149.195],YBTL:["Townsville",-19.2525,146.7653],YBAS:["Alice Springs",-23.8067,133.902],
+YBCS:["Cairns",-16.8858,145.7553],YBHI:["Broken Hill",-32.0014,141.472],YBPN:["Proserpine",-20.495,148.552],
+YPLM:["Learmonth",-22.2356,114.088],YBRM:["Broome",-17.9447,122.232],YMLT:["Launceston",-41.5453,147.214],
+YPPH:["Perth",-31.9403,115.9669],NZAA:["Auckland",-37.0082,174.7917],NZCH:["Christchurch",-43.4894,172.532],
+WSSS:["Singapore Changi",1.3502,103.994],WMKK:["Kuala Lumpur",2.7456,101.71],WADD:["Bali Denpasar",-8.7482,115.167],
+VTBS:["Bangkok Suvarnabhumi",13.6811,100.747],VVTS:["Ho Chi Minh City",10.8188,106.652],RPLL:["Manila",14.5086,121.019],
+RJTT:["Tokyo Haneda",35.5494,139.779],RKSI:["Seoul Incheon",37.4691,126.451],VHHH:["Hong Kong",22.308,113.918],
+OMDB:["Dubai",25.2532,55.3657],OTHH:["Doha",25.2731,51.6081],OERK:["Riyadh",24.9576,46.6988],
+EGLL:["London Heathrow",51.47,-0.4543],LFPG:["Paris CDG",49.0097,2.5479],EDDF:["Frankfurt",50.0379,8.5622],
+EHAM:["Amsterdam",52.3086,4.7639],LEMD:["Madrid",40.4719,-3.5626],LIRF:["Rome Fiumicino",41.8003,12.2389],
+KJFK:["New York JFK",40.6413,-73.7781],KLAX:["Los Angeles",33.9416,-118.4085],KSFO:["San Francisco",37.6213,-122.379],
+CYYZ:["Toronto",43.6777,-79.6248],FAOR:["Johannesburg",-26.1337,28.242],FACT:["Cape Town",-33.9648,18.6017]
+};
+// Restore any airport database imported previously on this device.
+try { const saved = localStorage.getItem("pnr-airports-v1"); if (saved) Object.assign(airports, JSON.parse(saved)); } catch (_) {}
+const $=id=>document.getElementById(id);
+const norm=s=>(s||"").trim().toUpperCase();
+function fillCodes(){const dl=$("airportCodes");dl.innerHTML="";Object.keys(airports).sort().forEach(c=>{let o=document.createElement("option");o.value=c;o.label=airports[c][0];dl.appendChild(o)})}
+function fmtCoord(v,lat){let h=v<0?(lat?"S":"W"):(lat?"N":"E"),a=Math.abs(v),d=Math.floor(a),m=(a-d)*60;return `${d}° ${m.toFixed(1)}' ${h}`}
+function parseCoord(s,lat){
+ s=(s||"").trim().toUpperCase().replace(/[°º]/g," ").replace(/['’]/g," ").replace(/\s+/g," ");
+ let m=s.match(/^(\d{1,3})\s+(\d{1,2}(?:\.\d+)?)\s*([NSEW])$/);
+ if(!m){let dec=s.match(/^([+-]?\d+(?:\.\d+)?)$/);if(dec){let v=Number(dec[1]);if(Math.abs(v)>(lat?90:180))throw Error("Coordinate out of range");return v}throw Error("Use DD MM.M N/S/E/W, e.g. 37 40.0 S")}
+ let d=+m[1], mins=+m[2], h=m[3];if(mins>=60||d>(lat?90:180)||(d===(lat?90:180)&&mins>0))throw Error("Coordinate out of range");
+ if(lat&&!["N","S"].includes(h)||!lat&&!["E","W"].includes(h))throw Error("Wrong hemisphere letter");
+ let v=d+mins/60;return h==="S"||h==="W"?-v:v;
+}
+function airportToInputs(code,latId,lonId){let a=airports[norm($(code).value)];if(!a){alert("ICAO code not found. Import the worldwide CSV or enter coordinates manually.");return}$(latId).value=fmtCoord(a[1],true);$(lonId).value=fmtCoord(a[2],false)}
+$("loadDest").onclick=()=>airportToInputs("dest","destLat","destLon");
+$("loadAlt").onclick=()=>airportToInputs("alt","altLat","altLon");
+function hav(a,b,c,d){const r=Math.PI/180, p1=a*r,p2=c*r,dp=(c-a)*r,dl=(d-b)*r;let x=Math.sin(dp/2)**2+Math.cos(p1)*Math.cos(p2)*Math.sin(dl/2)**2;return 3440.065*2*Math.atan2(Math.sqrt(x),Math.sqrt(1-x))}
+function num(id){let v=Number($(id).value);if(!Number.isFinite(v)||v<0)throw Error("Check numeric inputs.");return v}
+$("calc").onclick=()=>{
+ try{
+ let pLat=parseCoord($("posLat").value,true),pLon=parseCoord($("posLon").value,false),
+ dLat=parseCoord($("destLat").value,true),dLon=parseCoord($("destLon").value,false),
+ aLat=parseCoord($("altLat").value,true),aLon=parseCoord($("altLon").value,false);
+ let fob=num("fob"),res=num("reserve"),allow=num("allow"),burn=num("burn"),gd=num("gsDest"),ga=num("gsAlt"),ba=num("burnAlt");
+ if(!burn||!gd||!ga||!ba)throw Error("Fuel flow and groundspeeds must be greater than zero.");
+ let usable=fob-res-allow;if(usable<0)throw Error("Reserve and allowance exceed fuel on board.");
+ let dd=hav(pLat,pLon,dLat,dLon),da=hav(pLat,pLon,aLat,aLon),td=dd/gd,ta=da/ga,fd=td*burn,fa=ta*ba;
+ const fmt=n=>n.toLocaleString(undefined,{maximumFractionDigits:1});
+ $("output").innerHTML=`<div class="result"><h3>Destination comparison</h3><p>Great-circle distance: <strong>${fmt(dd)} NM</strong><br>Estimated time: <strong>${fmt(td*60)} min</strong><br>Estimated en-route fuel: <strong>${fmt(fd)} kg</strong><br>Fuel remaining after stated reserve/allowance: <strong class="${usable>=fd?"good":"bad"}">${fmt(usable-fd)} kg</strong></p></div>
+ <div class="result"><h3>Diversion comparison</h3><p>Great-circle distance: <strong>${fmt(da)} NM</strong><br>Estimated time: <strong>${fmt(ta*60)} min</strong><br>Estimated en-route fuel: <strong>${fmt(fa)} kg</strong><br>Fuel remaining after stated reserve/allowance: <strong class="${usable>=fa?"good":"bad"}">${fmt(usable-fa)} kg</strong></p></div>
+ <p class="hint">Usable fuel for this comparison: ${fmt(usable)} kg (FOB less reserve and additional allowance). Calculations assume constant groundspeed and fuel flow.</p>`;
+ }catch(e){$("output").innerHTML=`<div class="warn">${e.message}</div>`}
+};
+$("reset").onclick=()=>{document.querySelectorAll("input").forEach(i=>{if(i.type==="file")i.value="";else if(i.id==="fob")i.value=8000;else if(i.id==="reserve")i.value=2400;else if(i.id==="burn"||i.id==="burnAlt")i.value=2500;else if(i.id==="gsDest"||i.id==="gsAlt")i.value=450;else if(i.id==="allow")i.value=0;else i.value=""});$("output").innerHTML=""};
+function parseCSVLine(line){let out=[],cur="",q=false;for(let i=0;i<line.length;i++){let c=line[i];if(c==='"'&&line[i+1]==='"'&&q){cur+='"';i++}else if(c==='"')q=!q;else if(c===","&&!q){out.push(cur);cur=""}else cur+=c}out.push(cur);return out}
+$("csv").addEventListener("change",async e=>{
+ const file=e.target.files[0];if(!file)return;try{
+ const txt=await file.text(),lines=txt.split(/\r?\n/),heads=parseCSVLine(lines[0]),idx={};heads.forEach((h,i)=>idx[h]=i);
+ ["ident","name","latitude_deg","longitude_deg","type"].forEach(k=>{if(idx[k]===undefined)throw Error("This does not look like the OurAirports airports.csv file.")});
+ let count=0;
+ for(let j=1;j<lines.length;j++){if(!lines[j])continue;let c=parseCSVLine(lines[j]),code=(c[idx.ident]||"").toUpperCase(),lat=Number(c[idx.latitude_deg]),lon=Number(c[idx.longitude_deg]),type=c[idx.type]||"";
+ if(/^[A-Z]{4}$/.test(code)&&Number.isFinite(lat)&&Number.isFinite(lon)&&type!=="closed"){airports[code]=[c[idx.name]||code,lat,lon];count++}}
+ try { localStorage.setItem("pnr-airports-v1", JSON.stringify(airports)); } catch (_) {}
+ fillCodes();$("dbStatus").textContent=`Imported ${count.toLocaleString()} ICAO-coded airport records from ${file.name}. Imported airport data is saved on this device for future use.`;
+ }catch(err){alert(err.message)}
+});
+fillCodes();
+// Cache the app shell for offline use when installed from a secure website.
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+  window.addEventListener("load", () => navigator.serviceWorker.register("./service-worker.js").catch(() => {}));
+}
+</script>
+</body></html>
